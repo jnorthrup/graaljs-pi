@@ -24,9 +24,18 @@ mkdir -p "$(dirname "$store")" "$out"
 
 t0=$(date +%s)
 for attr in graalnode pi graal-pi; do
-	env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin NIX_STORE_DIR="$store" MLNIX_STATE_DIR="$state" \
-		"$MLNIX" build "$here/default.nix" -A "$attr" -o "$out/$attr" > "$out/build-$attr.log" 2>&1 \
-		|| { echo "test.sh: mlnix build -A $attr failed:" >&2; tail -20 "$out/build-$attr.log" >&2; exit 1; }
+	# A failed download leaves the finished fetches in the store, so a retry
+	# resumes; a hash mismatch fails every attempt and is reported below.
+	attempt=1
+	until env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin NIX_STORE_DIR="$store" MLNIX_STATE_DIR="$state" \
+		"$MLNIX" build "$here/default.nix" -A "$attr" -o "$out/$attr" > "$out/build-$attr.log" 2>&1; do
+		if [ $attempt -ge 3 ] || grep -q 'hash mismatch' "$out/build-$attr.log"; then
+			echo "test.sh: mlnix build -A $attr failed:" >&2; tail -20 "$out/build-$attr.log" >&2; exit 1
+		fi
+		echo "test.sh: mlnix build -A $attr failed (attempt $attempt): $(grep -m1 -E 'error|unable' "$out/build-$attr.log"); retrying" >&2
+		attempt=$((attempt + 1))
+		sleep 5
+	done
 done
 echo "mlnix built graal-pi in $(( $(date +%s) - t0 )) s: $(readlink "$out/graal-pi")"
 

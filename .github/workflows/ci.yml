@@ -91,3 +91,34 @@ jobs:
           name: canary
           path: ${{ runner.temp }}/spartan
           if-no-files-found: warn
+
+  # Real model calls (test/live.test.mjs): a plain answer and a write-tool turn.
+  # Runs only when the repository secret NVIDIA_API_KEY exists.
+  live:
+    name: live model (opt-in)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+    steps:
+      - name: Look for the key
+        id: key
+        run: |
+          if [ -n "$NVIDIA_API_KEY" ]; then echo "present=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::live tests skipped: add the repository secret NVIDIA_API_KEY to run them"; fi
+
+      - name: Checkout
+        if: steps.key.outputs.present == '1'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bootstrap mlnix
+        if: steps.key.outputs.present == '1'
+        run: ./bootstrap.sh
+
+      - name: Build with mlnix and run the live tests too
+        if: steps.key.outputs.present == '1'
+        env:
+          GRAAL_PI_LIVE_MODEL: nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+          GRAAL_PI_LIVE_ENV: NVIDIA_API_KEY
+        run: scripts/test.sh

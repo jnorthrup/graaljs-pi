@@ -81,9 +81,11 @@ The suites drive Pi's real CLI and SDK:
   and mlnix link only the OS (read from the Mach-O load commands, since
   `otool` is a Command Line Tools shim); WebAssembly and pi-tui's N-API addon
   work; the closure matches the lockfile.
-- `live` (opt-in): one real model call, for example
-  `GRAAL_PI_LIVE_MODEL=anthropic/claude-haiku-4-5 GRAAL_PI_LIVE_ENV=ANTHROPIC_API_KEY scripts/test.sh`.
-  Only the variables named in `GRAAL_PI_LIVE_ENV` reach Pi.
+- `live` (opt-in): two real model calls, a plain answer and a turn in which
+  the model has to use Pi's write tool. For example
+  `GRAAL_PI_LIVE_MODEL=nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning GRAAL_PI_LIVE_ENV=NVIDIA_API_KEY scripts/test.sh`.
+  Only the variables named in `GRAAL_PI_LIVE_ENV` reach Pi. CI's `live` job
+  runs these when the repository secret `NVIDIA_API_KEY` exists.
 
 ### A stock Mac, simulated
 

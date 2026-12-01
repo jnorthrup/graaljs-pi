@@ -31,9 +31,19 @@ else
 	mkdir -p "$MLNIX_HOME/bin"
 	tmp=$MLNIX_HOME/bin/.mlnix.$$
 	trap 'rm -f "$tmp"' EXIT INT TERM
-	/usr/bin/curl -fsSL --retry 3 "$release/$asset" | /usr/bin/gunzip > "$tmp"
-	got=$(sum "$tmp")
-	[ "$got" = "$sha256" ] || { echo "bootstrap: SHA-256 mismatch for $asset: got $got, want $sha256" >&2; exit 1; }
+	# Retry the whole download: release CDNs sometimes answer with statuses that
+	# curl's own --retry does not treat as transient. The checksum decides.
+	got=
+	for attempt in 1 2 3 4 5; do
+		if /usr/bin/curl -fsSL --retry 3 --retry-all-errors "$release/$asset" | /usr/bin/gunzip > "$tmp" 2>/dev/null; then
+			got=$(sum "$tmp")
+			[ "$got" = "$sha256" ] && break
+		fi
+		[ $attempt = 5 ] && break
+		echo "bootstrap: download attempt $attempt failed${got:+ (SHA-256 $got)}; retrying" >&2
+		sleep $((attempt * 3))
+	done
+	[ "$got" = "$sha256" ] || { echo "bootstrap: could not download $asset with SHA-256 $sha256" >&2; exit 1; }
 	chmod 0755 "$tmp"
 	mv "$tmp" "$bin"
 	echo "bootstrap: installed $bin"
