@@ -54,11 +54,12 @@ jobs:
 
   # Pin Pi's latest release (tools/pin-pi.mjs, run on the mlnix-built GraalNode)
   # and run the same suite, so a Pi or GraalJS change that breaks on GraalNode
-  # shows up before anyone updates the pins.
+  # shows up before anyone updates the pins. It reuses the store the pin step
+  # filled; the empty-store build is the spartan-darwin jobs' business.
   canary:
     name: canary (latest Pi release)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-26 # explicit: GitHub could not place macos-latest jobs during a capacity shortage
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -78,6 +79,7 @@ jobs:
       - name: Build with mlnix and test, as on a stock Mac
         env:
           SPARTAN_OUT: ${{ runner.temp }}/spartan
+          SPARTAN_STORE: reuse
         run: scripts/spartan.sh
 
       - name: Summarize
@@ -92,33 +94,40 @@ jobs:
           path: ${{ runner.temp }}/spartan
           if-no-files-found: warn
 
-  # Real model calls (test/live.test.mjs): a plain answer and a write-tool turn.
-  # Runs only when the repository secret NVIDIA_API_KEY exists.
-  live:
-    name: live model (opt-in)
+  # Whether the live job can run. A Linux runner answers, so no macOS runner is
+  # requested (macOS arm64 capacity is scarce) unless the secret exists.
+  live-gate:
+    name: live model gate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-26 # explicit: GitHub could not place macos-latest jobs during a capacity shortage
-    timeout-minutes: 30
-    env:
-      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.key.outputs.present }}
     steps:
       - name: Look for the key
         id: key
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           if [ -n "$NVIDIA_API_KEY" ]; then echo "present=1" >> "$GITHUB_OUTPUT"
           else echo "::notice::live tests skipped: add the repository secret NVIDIA_API_KEY to run them"; fi
 
+  # Real model calls (test/live.test.mjs): a plain answer and a write-tool turn.
+  live:
+    name: live model (opt-in)
+    needs: live-gate
+    if: needs.live-gate.outputs.present == '1'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
       - name: Checkout
-        if: steps.key.outputs.present == '1'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Bootstrap mlnix
-        if: steps.key.outputs.present == '1'
         run: ./bootstrap.sh
 
       - name: Build with mlnix and run the live tests too
-        if: steps.key.outputs.present == '1'
         env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           GRAAL_PI_LIVE_MODEL: nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
           GRAAL_PI_LIVE_ENV: NVIDIA_API_KEY
         run: scripts/test.sh
