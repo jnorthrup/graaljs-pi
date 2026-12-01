@@ -21,8 +21,8 @@ bin/graal-pi --version  # mlnix builds GraalNode + Pi into ~/.mlnix/store, then 
 bin/graal-pi            # interactive; or -p "...", --mode json, --mode rpc
 ```
 
-The first build downloads about 150 MB (GraalNode 110 MB, Pi's 122 npm
-packages) and takes about a minute; later runs reuse the store. Pi needs a
+The first build downloads about 130 MB (GraalNode 105 MB, Pi's 122 npm
+packages 25 MB) and takes about a minute; later runs reuse the store. Pi needs a
 model: `/login` inside Pi, a provider key in the environment, or a
 `models.json` endpoint (see Pi's
 [models documentation](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/models.md)).
@@ -51,8 +51,10 @@ To move to a newer Pi release:
 scripts/test.sh                                   # rebuild and test
 ```
 
-Inside Pi, `pi update` runs the same pin step (`bin/graal-pi` sets
-`PI_SELF_UPDATE_COMMAND`); the next `bin/graal-pi` builds the new release.
+`bin/graal-pi` also sets `PI_SELF_UPDATE_COMMAND` to this pin step, so when
+pi.dev reports a newer release, `pi update` inside Pi should re-pin the checkout
+and the next `bin/graal-pi` should build it. That path has not run yet: 1.7.0
+is the newest release.
 
 ## Tests
 
@@ -74,6 +76,10 @@ The suites drive Pi's real CLI and SDK:
   state, a second turn with history, parse errors, orderly shutdown. Records
   are split on LF only, as upstream's RPC docs require.
 - `session`: a session written by one process is continued by the next.
+- `tui`: interactive mode in a real pseudo-terminal, driven by macOS's own
+  `/usr/bin/expect` (`harness/tui.exp`; BSD `script` rejects Node's stdio,
+  which is a socket). The UI draws, a typed prompt reaches the model, the
+  streamed answer is drawn, and Ctrl+D exits with status 0.
 - `sdk`: Pi's `Agent` in-process with pi-ai's faux provider, the test double
   upstream's own agent tests use.
 - `runtime`: the runner is GraalJS (`Graal.versionGraalVM`); GraalNode meets

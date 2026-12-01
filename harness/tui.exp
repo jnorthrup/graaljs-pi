@@ -1,0 +1,39 @@
+# Pi's terminal UI on GraalNode in a real pseudo-terminal, driven by macOS's own
+# /usr/bin/expect (Node's stdio pipes are sockets, which BSD script(1) rejects).
+#   expect tui.exp ANSWER graal-pi ARGS...
+# Waits for the UI to show the model, types a prompt, waits for ANSWER to be
+# drawn, then exits Pi with Ctrl+D on the empty editor. Exit status: Pi's, or
+# 2-6 for a step that timed out or ended early (printed on stdout).
+set timeout 30
+log_user [expr {[info exists env(TUI_DEBUG)] ? 1 : 0}]
+set answer [lindex $argv 0]
+spawn -noecho {*}[lrange $argv 1 end]
+stty rows 40 columns 120 < $spawn_out(slave,name)
+
+proc fail {code what} {
+	puts "tui: $what"
+	exit $code
+}
+
+expect {
+	"fake-model" {}
+	timeout { fail 2 "timed out waiting for the UI to show the model" }
+	eof { fail 3 "Pi exited before its UI was drawn" }
+}
+send -- "Say hi"
+sleep 0.3
+send -- "\r"
+expect {
+	$answer {}
+	timeout { fail 4 "timed out waiting for the model's answer on screen" }
+	eof { fail 5 "Pi exited before the answer was drawn" }
+}
+sleep 0.5
+send -- "\004"
+expect {
+	eof {}
+	timeout { fail 6 "Pi did not exit after Ctrl+D on an empty editor" }
+}
+lassign [wait] pid spawnid oserr status
+puts "tui: ok, exit $status"
+exit $status
