@@ -69,7 +69,7 @@ jobs:
 
       - name: Pin Pi's latest release
         run: |
-          mkdir -p "$HOME/.mlnix"
+          mkdir -p "$HOME/.mlnix" .out
           env -i HOME="$HOME" PATH=/usr/bin:/bin NIX_STORE_DIR="$HOME/.mlnix/store" MLNIX_STATE_DIR="$HOME/.mlnix/var" \
             "$HOME/.mlnix/bin/mlnix" build default.nix -A graalnode -o .out/graalnode
           env -i HOME="$HOME" PATH=/usr/bin:/bin .out/graalnode/bin/node tools/pin-pi.mjs

@@ -4,7 +4,7 @@
 // the integrity hashes it leaves out for Pi's own packages (upstream writes the
 // lock before those are published) from the npm registry.
 //
-//   graalnode tools/pin-pi.mjs [VERSION]     default: the latest GitHub release
+//   graalnode tools/pin-pi.mjs [VERSION]     default: npm's `latest` for pi-coding-agent
 //
 // Runs on GraalNode (or any Node >= 22) with built-ins only.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -25,7 +25,8 @@ const nameOf = (key, entry) => entry.name ?? key.slice(key.lastIndexOf("node_mod
 
 async function main() {
 	let version = process.argv[2];
-	if (!version) version = (await get(`https://api.github.com/repos/${repo}/releases/latest`)).tag_name.replace(/^v/, "");
+	// "Latest" is what installs get: the npm dist-tag (no API rate limit, unlike api.github.com).
+	if (!version) version = (await get("https://registry.npmjs.org/-/package/@earendil-works%2Fpi-coding-agent/dist-tags")).latest;
 	const raw = (f) => `https://raw.githubusercontent.com/${repo}/v${version}/packages/coding-agent/install-lock/${f}`;
 	const manifestText = await get(raw("package.json"), "text");
 	const lock = await get(raw("package-lock.json"));
