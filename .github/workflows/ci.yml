@@ -58,7 +58,7 @@ jobs:
   canary:
     name: canary (latest Pi release)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: macos-26 # explicit: GitHub could not place macos-latest jobs during a capacity shortage
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -97,7 +97,7 @@ jobs:
   live:
     name: live model (opt-in)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: macos-26 # explicit: GitHub could not place macos-latest jobs during a capacity shortage
     timeout-minutes: 30
     env:
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
