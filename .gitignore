@@ -1,0 +1,4 @@
+# mlnix build links, junit reports and logs
+/.out/
+/result
+/result-*

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Pi on GraalNode. Builds graal-pi with mlnix from this checkout's pins (a no-op
+# when nothing changed), then runs it with the arguments given.
+set -eu
+here=$(cd "$(dirname "$0")/.." && pwd)
+MLNIX_HOME=${MLNIX_HOME:-$HOME/.mlnix}
+MLNIX=${MLNIX:-$MLNIX_HOME/bin/mlnix}
+[ -x "$MLNIX" ] || { echo "graal-pi: no mlnix at $MLNIX; run $here/bootstrap.sh first" >&2; exit 1; }
+store=${NIX_STORE_DIR:-$MLNIX_HOME/store}
+mkdir -p "$(dirname "$store")" "$here/.out"
+log=$here/.out/build-graal-pi.log
+for attr in graalnode graal-pi; do
+	env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin NIX_STORE_DIR="$store" \
+		MLNIX_STATE_DIR="${MLNIX_STATE_DIR:-$MLNIX_HOME/var}" \
+		"$MLNIX" build "$here/default.nix" -A "$attr" -o "$here/.out/$attr" > "$log" 2>&1 \
+		|| { echo "graal-pi: mlnix build -A $attr failed (log: $log)" >&2; tail -5 "$log" >&2; exit 1; }
+done
+# `pi update` cannot replace a Pi that mlnix built; let it re-pin this checkout
+# instead, so the next run builds the new release.
+: "${PI_SELF_UPDATE_COMMAND:=$here/.out/graalnode/bin/node $here/tools/pin-pi.mjs {version}}"
+export PI_SELF_UPDATE_COMMAND
+exec "$here/.out/graal-pi/bin/graal-pi" "$@"
