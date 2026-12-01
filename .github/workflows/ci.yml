@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so the canary job tries Pi's newest release on GraalNode.
+    - cron: "23 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  # mlnix is the only package manager: bootstrap.sh installs its pinned binary,
+  # spartan.sh hides Homebrew, Xcode, the Command Line Tools and every per-user
+  # toolchain the runner image ships, then builds from an empty store and tests.
+  spartan-darwin:
+    name: spartan darwin (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bootstrap mlnix
+        run: ./bootstrap.sh
+
+      - name: Build with mlnix and test, as on a stock Mac
+        env:
+          SPARTAN_OUT: ${{ runner.temp }}/spartan
+        run: scripts/spartan.sh
+
+      - name: Summarize
+        if: always()
+        run: scripts/junit-summary.sh "$RUNNER_TEMP/spartan/junit.xml" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spartan-${{ matrix.os }}
+          path: ${{ runner.temp }}/spartan
+          if-no-files-found: warn
+
+  # Pin Pi's latest release (tools/pin-pi.mjs, run on the mlnix-built GraalNode)
+  # and run the same suite, so a Pi or GraalJS change that breaks on GraalNode
+  # shows up before anyone updates the pins.
+  canary:
+    name: canary (latest Pi release)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Bootstrap mlnix
+        run: ./bootstrap.sh
+
+      - name: Pin Pi's latest release
+        run: |
+          mkdir -p "$HOME/.mlnix"
+          env -i HOME="$HOME" PATH=/usr/bin:/bin NIX_STORE_DIR="$HOME/.mlnix/store" MLNIX_STATE_DIR="$HOME/.mlnix/var" \
+            "$HOME/.mlnix/bin/mlnix" build default.nix -A graalnode -o .out/graalnode
+          env -i HOME="$HOME" PATH=/usr/bin:/bin .out/graalnode/bin/node tools/pin-pi.mjs
+          git diff --stat
+
+      - name: Build with mlnix and test, as on a stock Mac
+        env:
+          SPARTAN_OUT: ${{ runner.temp }}/spartan
+        run: scripts/spartan.sh
+
+      - name: Summarize
+        if: always()
+        run: scripts/junit-summary.sh "$RUNNER_TEMP/spartan/junit.xml" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary
+          path: ${{ runner.temp }}/spartan
+          if-no-files-found: warn
